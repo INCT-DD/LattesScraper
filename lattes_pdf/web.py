@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -179,11 +180,12 @@ def get_job(request: Request, job_id: str) -> ExportJob:
 
 
 @router.get("/api/health")
-async def health():
+async def health(request: Request):
 
     return {
         "status": "ok",
         "service": "lattes-pdf",
+        "automacao_autorizada": request.app.state.automation_authorized,
     }
 
 
@@ -215,6 +217,12 @@ async def start_job(
 ):
 
     get_job(request, job_id)
+
+    if not request.app.state.automation_authorized:
+        raise HTTPException(
+            403,
+            "Automacao desabilitada. Autorizacao do CNPq necessaria.",
+        )
 
     if not confirmation.confirmado:
         raise HTTPException(400, "Confirme o inicio da exportacao.")
@@ -301,6 +309,12 @@ async def resume_job(
 
     get_job(request, job_id)
 
+    if not request.app.state.automation_authorized:
+        raise HTTPException(
+            403,
+            "Automacao desabilitada. Autorizacao do CNPq necessaria.",
+        )
+
     if not confirmation.confirmado:
         raise HTTPException(
             400,
@@ -334,7 +348,11 @@ async def download_job(request: Request, job_id: str):
     )
 
 
-def create_app(manager: JobManager | None = None) -> FastAPI:
+def create_app(
+    manager: JobManager | None = None,
+    *,
+    allow_exports: bool | None = None,
+) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(application):
@@ -374,6 +392,12 @@ def create_app(manager: JobManager | None = None) -> FastAPI:
     )
 
     application.state.job_manager = manager
+
+    application.state.automation_authorized = (
+        allow_exports
+        if allow_exports is not None
+        else os.environ.get("LATTES_AUTOMATION_AUTHORIZED") == "1"
+    )
 
     application.add_middleware(
         TrustedHostMiddleware,

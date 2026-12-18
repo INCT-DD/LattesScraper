@@ -25,6 +25,7 @@ const issueLabels = {
 
 let job = null;
 let busy = false;
+let automationAuthorized = false;
 let pollTimer = null;
 let reviewingId = null;
 
@@ -59,12 +60,13 @@ function updateControls() {
     $("startButton").hidden = !ready;
     $("resumeButton").hidden = !resumable;
     $("confirmationLabel").hidden = !ready && !resumable;
+    $("confirmation").disabled = !automationAuthorized;
 
     $("startButton").disabled =
-        busy || !ready || !$("confirmation").checked;
+        !automationAuthorized || busy || !ready || !$("confirmation").checked;
 
     $("resumeButton").disabled =
-        busy || !resumable || !$("confirmation").checked;
+        !automationAuthorized || busy || !resumable || !$("confirmation").checked;
 
     $("manualButton").disabled =
         busy || !reviewingId ||
@@ -157,6 +159,12 @@ function renderJob(data) {
     };
 
     $("jobMessage").textContent = messages[job.status] || "";
+
+    if (job.status === "ready" && !automationAuthorized) {
+        $("jobMessage").textContent =
+            "Planilha validada. Exporta\u00e7\u00e3o bloqueada at\u00e9 a autoriza\u00e7\u00e3o do CNPq.";
+    }
+
 
     if (job.retomada_disponivel) {
         $("jobMessage").textContent =
@@ -417,8 +425,18 @@ $("search").addEventListener("input", renderTable);
 $("statusFilter").addEventListener("change", renderTable);
 
 requestJson("/api/health")
-    .then(() => {
-        $("connection").textContent = "Servidor local conectado";
+    .then((data) => {
+        automationAuthorized = data.automacao_autorizada === true;
+
+        $("connection").textContent = automationAuthorized
+            ? "Servidor local conectado"
+            : "Servidor conectado \u00b7 Automa\u00e7\u00e3o desabilitada";
+
+        if (job) {
+            renderJob(job);
+        } else {
+            updateControls();
+        }
     })
     .catch(() => {
         $("connection").textContent = "Servidor indisponível";

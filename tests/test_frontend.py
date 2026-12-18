@@ -82,7 +82,7 @@ class FrontendTests(unittest.IsolatedAsyncioTestCase):
 
                 server = uvicorn.Server(
                     uvicorn.Config(
-                        create_app(manager),
+                        create_app(manager, allow_exports=True),
                         host="127.0.0.1",
                         port=port,
                         log_level="error",

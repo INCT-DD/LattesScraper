@@ -64,7 +64,7 @@ class JobApiTests(unittest.IsolatedAsyncioTestCase):
 
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(
-                app=create_app(self.manager)
+                app=create_app(self.manager, allow_exports=True)
             ),
             base_url="http://localhost",
         )
@@ -323,6 +323,43 @@ class JobApiTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(download.status_code, 200)
+
+
+    async def test_unauthorized_automation_is_blocked(self):
+
+        job = await self.create_job()
+
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(
+                app=create_app(
+                    self.manager,
+                    allow_exports=False,
+                )
+            ),
+            base_url="http://localhost",
+        ) as locked_client:
+
+            health = await locked_client.get("/api/health")
+
+            self.assertFalse(
+                health.json()["automacao_autorizada"]
+            )
+
+            response = await locked_client.post(
+                f"/api/jobs/{job['id']}/start",
+                json={"confirmado": True},
+            )
+
+            self.assertEqual(response.status_code, 403)
+
+            response = await locked_client.post(
+                f"/api/jobs/{job['id']}/resume",
+                json={"confirmado": True},
+            )
+
+            self.assertEqual(response.status_code, 403)
+
+        self.exporter.assert_not_awaited()
 
 
 if __name__ == "__main__":
