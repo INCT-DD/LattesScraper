@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 from collections.abc import Iterable
 from contextlib import suppress
@@ -52,6 +52,7 @@ def create_batch_archive(
             "status": item.status,
             "arquivo": archive_name,
             "erro": item.error,
+            "origem": item.source,
         })
 
     report = {

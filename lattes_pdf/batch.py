@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import math
 import re
 import unicodedata
@@ -26,6 +26,7 @@ class BatchItemResult:
     status: BatchStatus
     file_path: Path | None = None
     error: str | None = None
+    source: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +102,7 @@ async def export_batch(
                     entry,
                     "success",
                     file_path=path,
+                    source="automatic",
                 )
 
             except CurriculumExportError as error:
