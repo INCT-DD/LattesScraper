@@ -1,4 +1,4 @@
-﻿# LattesScraper - PDF Export
+# LattesScraper - PDF and JSON Export
 
 ## Overview
 
@@ -34,7 +34,11 @@ The application accepts XLSX files containing:
 | Column | Description |
 |--------|-------------|
 | Nome | Professor name |
-| Link Lattes | Lattes curriculum URL |
+| Link Lattes | Lattes curriculum URL (V1) |
+| LATTES | Direct curriculum URL (V2) |
+
+Either URL column is accepted. When both columns exist,
+LATTES takes precedence.
 
 Invalid and duplicate identifiers are reported before processing.
 
@@ -61,6 +65,55 @@ The application does not automatically solve CAPTCHA challenges.
 
 Official terms:
 https://wwws.cnpq.br/cvlattesweb/pkg_publicar.mostrar_termo_comp
+
+## Local JSON export
+
+The dashboard provides an independent JSON export mode.
+
+1. Select the XLSX spreadsheet.
+2. Select one or more locally available HTML curriculum files.
+3. Generate the JSON ZIP archive.
+4. Download the resulting archive.
+
+HTML documents must contain the rendered curriculum and
+all curriculum sections must be expanded.
+
+The application validates curriculum identifiers against
+the spreadsheet and rejects incomplete or unexpected documents.
+
+This mode does not access the Lattes platform and remains
+available when automated exports are disabled.
+
+### Archive structure
+
+    curriculos_json.zip
+    |-- jsons/
+    |   |-- Professor_ID.json
+    |-- curriculos_consolidados.json
+    |-- relatorio.json
+
+The consolidated JSON contains all successfully imported
+curriculum documents. The report identifies invalid files,
+missing curricula, and spreadsheet validation issues.
+
+### Processing limits
+
+- Up to 500 HTML files per request.
+- Up to 20 MiB per HTML file.
+- Up to 256 MiB combined HTML content.
+- XLSX spreadsheets up to 10 MiB.
+
+These application-level limits are intended for local usage.
+
+### JSON schema
+
+Schema version 1 preserves curriculum identifiers,
+section titles and ordered text blocks.
+
+Semantic interpretation of individual fields, such as course
+names, institutions and dates, is outside the current schema.
+
+Partial exports are supported and are explicitly reported.
 
 ## Data handling
 

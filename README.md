@@ -209,11 +209,14 @@ Para reprocessar URLs que falharam:
 3. Execute novamente os notebooks
 
 
-## Optional PDF Export Web Application
+## Optional PDF and JSON Export Web Application
 
 LattesScraper includes an optional web interface for importing Excel
 spreadsheets, validating curriculum URLs, managing PDF export jobs,
 and downloading ZIP archives with processing reports.
+
+Local HTML documents can also be processed into individual
+and consolidated JSON files without external requests.
 
 Automated exports are disabled by default and require prior
 express authorization from CNPq.
