@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -10,6 +10,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.staticfiles import StaticFiles
 
 from lattes_pdf.importer import import_spreadsheet
 from lattes_pdf.jobs import ExportJob, JobConflictError, JobManager
@@ -305,6 +306,18 @@ def create_app(manager: JobManager | None = None) -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
 
         return response
+
+    static_dir = Path(__file__).with_name("static")
+
+    application.mount(
+        "/static",
+        StaticFiles(directory=static_dir),
+        name="static",
+    )
+
+    @application.get("/", include_in_schema=False)
+    async def index():
+        return FileResponse(static_dir / "index.html")
 
     application.include_router(router)
 

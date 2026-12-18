@@ -1,0 +1,135 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LattesScraper | Exportação de currículos</title>
+    <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/app.js" defer></script>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="brand">Lattes<span>Scraper</span></div>
+            <span class="connection" id="connection">Conectando...</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="page-heading">
+            <h1>Exportação de currículos Lattes</h1>
+            <p>Importe a planilha de docentes e organize os currículos em PDF.</p>
+        </section>
+
+        <section class="card upload-card">
+            <h2>Importar planilha</h2>
+
+            <form id="uploadForm">
+                <label for="spreadsheet" class="file-area">
+                    <strong>Selecionar arquivo Excel</strong>
+                    <span id="fileName">Formato XLSX · Até 10 MB</span>
+                    <input id="spreadsheet" type="file"
+                           accept=".xlsx" required>
+                </label>
+
+                <button id="uploadButton" type="submit">
+                    Validar planilha
+                </button>
+            </form>
+
+            <p id="feedback" role="status" aria-live="polite"></p>
+        </section>
+
+        <section id="jobPanel" hidden>
+
+            <div class="metrics">
+                <div class="metric">
+                    <span>Registros válidos</span>
+                    <strong id="validCount">0</strong>
+                </div>
+                <div class="metric">
+                    <span>Registros inválidos</span>
+                    <strong id="invalidCount">0</strong>
+                </div>
+                <div class="metric">
+                    <span>Exportados</span>
+                    <strong id="exportedCount">0</strong>
+                </div>
+                <div class="metric">
+                    <span>Pendentes</span>
+                    <strong id="pendingCount">0</strong>
+                </div>
+            </div>
+
+            <section class="card">
+                <div class="section-header">
+                    <h2>Processamento</h2>
+                    <span id="jobStatus" class="status">Aguardando</span>
+                </div>
+
+                <progress id="progress" value="0" max="100"></progress>
+                <p id="jobMessage" role="status" aria-live="polite"></p>
+
+                <label class="confirmation" id="confirmationLabel">
+                    <input type="checkbox" id="confirmation">
+                    Confirmo que estou autorizado a realizar as consultas,
+                    respeitando os limites da Plataforma Lattes.
+                </label>
+
+                <div class="actions">
+                    <button id="startButton" disabled>
+                        Iniciar exportação
+                    </button>
+
+                    <a id="downloadButton" class="button secondary"
+                       hidden download>
+                        Baixar ZIP
+                    </a>
+                </div>
+            </section>
+
+            <section class="card" id="problemPanel" hidden>
+                <h2>Problemas na planilha</h2>
+                <ul id="problemList"></ul>
+            </section>
+
+            <section class="card">
+                <div class="section-header table-header">
+                    <h2>Currículos</h2>
+
+                    <div class="filters">
+                        <input id="search" type="search"
+                               placeholder="Buscar professor"
+                               aria-label="Buscar professor">
+
+                        <select id="statusFilter" aria-label="Filtrar situação">
+                            <option value="all">Todas as situações</option>
+                            <option value="pending">Pendente</option>
+                            <option value="success">Exportado</option>
+                            <option value="failed">Falha</option>
+                            <option value="requires_review">Verificação</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Professor</th>
+                                <th>Lattes ID</th>
+                                <th>Situação</th>
+                                <th>Currículo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableRows"></tbody>
+                    </table>
+                </div>
+
+                <p id="rowsCount" class="table-count"></p>
+            </section>
+
+        </section>
+    </main>
+</body>
+</html>
