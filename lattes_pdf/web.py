@@ -12,8 +12,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 
 from lattes_pdf.importer import import_spreadsheet
+from lattes_pdf.json_pipeline import export_local_json_archive
+from lattes_pdf.local_import import MAX_HTML_BYTES
 from lattes_pdf.jobs import ExportJob, JobConflictError, JobManager
 
 
@@ -346,6 +349,123 @@ async def download_job(request: Request, job_id: str):
         media_type="application/zip",
         filename="curriculos.zip",
     )
+
+
+
+MAX_LOCAL_FILES = 500
+MAX_LOCAL_UPLOAD_BYTES = 256 * 1024 * 1024
+
+
+@router.post("/api/import/json")
+async def export_local_json(
+    file: UploadFile,
+    html_files: list[UploadFile],
+):
+
+    workspace = TemporaryDirectory(
+        prefix="lattes-local-json-",
+        ignore_cleanup_errors=True,
+    )
+
+    try:
+        if not html_files:
+            raise HTTPException(
+                400,
+                "Informe pelo menos um arquivo HTML.",
+            )
+
+        if len(html_files) > MAX_LOCAL_FILES:
+            raise HTTPException(
+                413,
+                "Quantidade de arquivos excedida.",
+            )
+
+        imported = await read_upload(file)
+
+        if not imported.entries:
+            raise HTTPException(
+                400,
+                "Nenhum curriculo valido na planilha.",
+            )
+
+        root = Path(workspace.name)
+        paths = []
+        total_bytes = 0
+
+        for index, upload in enumerate(html_files, start=1):
+
+            extension = Path(
+                upload.filename or ""
+            ).suffix.lower()
+
+            if extension not in {".html", ".htm"}:
+                raise HTTPException(
+                    400,
+                    "Apenas arquivos HTML sao aceitos.",
+                )
+
+            path = root / f"document-{index:04d}{extension}"
+
+            content = await upload.read(MAX_HTML_BYTES + 1)
+
+            if len(content) > MAX_HTML_BYTES:
+                raise HTTPException(
+                    413,
+                    "Arquivo HTML excede 20 MB.",
+                )
+
+            total_bytes += len(content)
+
+            if total_bytes > MAX_LOCAL_UPLOAD_BYTES:
+                raise HTTPException(
+                    413,
+                    "Limite total de arquivos excedido.",
+                )
+
+            path.write_bytes(content)
+            paths.append(path)
+
+        output = root / "curriculos_json.zip"
+
+        worker = asyncio.create_task(
+            asyncio.to_thread(
+                export_local_json_archive,
+                imported,
+                paths,
+                output,
+            )
+        )
+
+        try:
+            await asyncio.shield(worker)
+
+        except asyncio.CancelledError:
+
+            await asyncio.gather(
+                worker,
+                return_exceptions=True,
+            )
+
+            raise
+
+        return FileResponse(
+            output,
+            media_type="application/zip",
+            filename="curriculos_json.zip",
+            background=BackgroundTask(workspace.cleanup),
+        )
+
+    except BaseException:
+
+        workspace.cleanup()
+        raise
+
+    finally:
+
+        await file.close()
+
+        for upload in html_files:
+            await upload.close()
 
 
 def create_app(
