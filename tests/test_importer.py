@@ -1,4 +1,4 @@
-﻿import tempfile
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -33,6 +33,55 @@ class SpreadsheetImporterTests(unittest.TestCase):
             result.entries[0].lattes_id,
             "0870173066876276",
         )
+
+    def test_v2_spreadsheet(self):
+        dataframe = pl.DataFrame({
+            "Nome": ["Professor Teste"],
+            "LATTES": [URL],
+        })
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "professors-v2.xlsx"
+
+            dataframe.write_excel(path)
+            result = import_spreadsheet(path)
+
+        self.assertEqual(len(result.entries), 1)
+        self.assertEqual(len(result.issues), 0)
+
+    def test_v2_column_has_priority(self):
+        dataframe = pl.DataFrame({
+            "Nome": ["Professor Teste"],
+            "Link Lattes": ["http:"],
+            "LATTES": [URL],
+        })
+
+        result = parse_curricula(dataframe)
+
+        self.assertEqual(len(result.entries), 1)
+        self.assertEqual(len(result.issues), 0)
+
+    def test_v2_invalid_url(self):
+        dataframe = pl.DataFrame({
+            "Nome": ["Professor Teste"],
+            "LATTES": ["invalid"],
+        })
+
+        result = parse_curricula(dataframe)
+
+        self.assertEqual(len(result.entries), 0)
+        self.assertEqual(len(result.issues), 1)
+
+    def test_v2_duplicate_identifier(self):
+        dataframe = pl.DataFrame({
+            "Nome": ["Professor A", "Professor B"],
+            "LATTES": [URL, URL],
+        })
+
+        result = parse_curricula(dataframe)
+
+        self.assertEqual(len(result.entries), 1)
+        self.assertEqual(len(result.issues), 1)
 
     def test_invalid_url(self):
         dataframe = pl.DataFrame({

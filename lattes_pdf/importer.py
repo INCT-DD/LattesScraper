@@ -1,4 +1,4 @@
-﻿from dataclasses import dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 import polars as pl
@@ -33,7 +33,13 @@ class ImportResult:
 def parse_curricula(dataframe: pl.DataFrame) -> ImportResult:
     """Validate and normalize curriculum spreadsheet records."""
 
-    required = {"Nome", "Link Lattes"}
+    url_column = (
+        "LATTES"
+        if "LATTES" in dataframe.columns
+        else "Link Lattes"
+    )
+
+    required = {"Nome", url_column}
     missing = required - set(dataframe.columns)
 
     if missing:
@@ -45,7 +51,7 @@ def parse_curricula(dataframe: pl.DataFrame) -> ImportResult:
     issues = []
     seen_ids = set()
 
-    rows = dataframe.select("Nome", "Link Lattes").iter_rows()
+    rows = dataframe.select("Nome", url_column).iter_rows()
 
     for row_number, (name, url) in enumerate(rows, start=2):
 
