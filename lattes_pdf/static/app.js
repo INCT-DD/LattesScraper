@@ -26,6 +26,7 @@ const issueLabels = {
 let job = null;
 let busy = false;
 let pollTimer = null;
+let reviewingId = null;
 
 async function requestJson(url, options = {}) {
     const response = await fetch(url, options);
@@ -50,15 +51,25 @@ function feedback(message, error = false) {
 function updateControls() {
     const running = job?.status === "running";
     const ready = job?.status === "ready";
+    const resumable = job?.retomada_disponivel === true;
 
     $("uploadButton").disabled = busy || running;
     $("spreadsheet").disabled = busy || running;
 
     $("startButton").hidden = !ready;
-    $("confirmationLabel").hidden = !ready;
+    $("resumeButton").hidden = !resumable;
+    $("confirmationLabel").hidden = !ready && !resumable;
 
     $("startButton").disabled =
         busy || !ready || !$("confirmation").checked;
+
+    $("resumeButton").disabled =
+        busy || !resumable || !$("confirmation").checked;
+
+    $("manualButton").disabled =
+        busy || !reviewingId ||
+        !$("manualPdf").files.length ||
+        !$("manualConfirmation").checked;
 }
 
 function renderTable() {
@@ -146,6 +157,35 @@ function renderJob(data) {
     };
 
     $("jobMessage").textContent = messages[job.status] || "";
+
+    if (job.retomada_disponivel) {
+        $("jobMessage").textContent =
+            "Verifica\u00e7\u00e3o conclu\u00edda. Confirme a retomada.";
+    }
+
+    const review = job.curriculos.find(
+        (entry) => entry.status === "requires_review"
+    );
+
+    const nextReviewId =
+        job.status === "paused" && review
+            ? review.lattes_id
+            : null;
+
+    if (reviewingId !== nextReviewId) {
+        $("manualForm").reset();
+        $("manualFeedback").textContent = "";
+    }
+
+    reviewingId = nextReviewId;
+
+    $("reviewPanel").hidden = !reviewingId;
+
+    if (reviewingId) {
+        $("reviewName").textContent = review.nome;
+        $("reviewLink").href = review.url;
+    }
+
 
     $("downloadButton").hidden = !job.download_disponivel;
 
@@ -277,6 +317,90 @@ $("startButton").addEventListener("click", async () => {
         renderJob(data);
         feedback("");
 
+        pollStatus(data.id);
+
+    } catch (error) {
+        feedback(error.message, true);
+
+    } finally {
+        busy = false;
+        updateControls();
+    }
+});
+
+$("manualPdf").addEventListener("change", updateControls);
+$("manualConfirmation").addEventListener("change", updateControls);
+
+$("manualForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const file = $("manualPdf").files[0];
+
+    if (!job || !reviewingId || !file || busy) return;
+
+    if (!$("manualConfirmation").checked) return;
+
+    if (
+        !file.name.toLowerCase().endsWith(".pdf") ||
+        file.size > 20 * 1024 * 1024
+    ) {
+        $("manualFeedback").textContent =
+            "Selecione um PDF de at\u00e9 20 MB.";
+        return;
+    }
+
+    busy = true;
+    updateControls();
+
+    try {
+        const form = new FormData();
+
+        form.append("file", file);
+        form.append("confirmado", "true");
+
+        const data = await requestJson(
+            `/api/jobs/${encodeURIComponent(job.id)}/manual/${encodeURIComponent(reviewingId)}`,
+            {
+                method: "POST",
+                body: form
+            }
+        );
+
+        $("confirmation").checked = false;
+        renderJob(data);
+
+    } catch (error) {
+        $("manualFeedback").textContent = error.message;
+
+    } finally {
+        busy = false;
+        updateControls();
+    }
+});
+
+$("resumeButton").addEventListener("click", async () => {
+    if (!job?.retomada_disponivel || busy) return;
+    if (!$("confirmation").checked) return;
+
+    busy = true;
+    updateControls();
+
+    try {
+        const data = await requestJson(
+            `/api/jobs/${encodeURIComponent(job.id)}/resume`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    confirmado: true
+                })
+            }
+        );
+
+        renderJob(data);
+        feedback("");
         pollStatus(data.id);
 
     } catch (error) {

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
@@ -81,11 +81,57 @@
                         Iniciar exportação
                     </button>
 
+                    <button id="resumeButton" hidden disabled>
+                        Retomar exportacao
+                    </button>
+
                     <a id="downloadButton" class="button secondary"
                        hidden download>
                         Baixar ZIP
                     </a>
                 </div>
+            </section>
+
+            <section class="card" id="reviewPanel" hidden>
+                <h2>Verifica&ccedil;&atilde;o manual</h2>
+
+                <p>
+                    Curr&iacute;culo aguardando verifica&ccedil;&atilde;o:
+                    <strong id="reviewName"></strong>
+                </p>
+
+                <p>
+                    Abra o curr&iacute;culo, realize a verifica&ccedil;&atilde;o
+                    solicitada e salve o PDF correspondente.
+                    Se houver limite de acesso, aguarde sua normaliza&ccedil;&atilde;o.
+                </p>
+
+                <a id="reviewLink" class="button secondary"
+                   target="_blank" rel="noopener noreferrer">
+                    Abrir curr&iacute;culo
+                </a>
+
+                <form id="manualForm" class="manual-form">
+
+                    <label for="manualPdf">
+                        Anexar PDF correspondente
+                    </label>
+
+                    <input type="file" id="manualPdf"
+                           accept=".pdf" required>
+
+                    <label class="confirmation">
+                        <input type="checkbox" id="manualConfirmation" required>
+                        Confirmo que este PDF corresponde ao professor indicado.
+                    </label>
+
+                    <button type="submit" id="manualButton" disabled>
+                        Anexar PDF
+                    </button>
+
+                    <p id="manualFeedback" role="status"
+                       aria-live="polite"></p>
+                </form>
             </section>
 
             <section class="card" id="problemPanel" hidden>

@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile
+from fastapi import APIRouter, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -132,7 +132,17 @@ def job_summary(job: ExportJob):
             item.status == "requires_review"
             for item in job.items
         ),
-        "download_disponivel": job.archive_path is not None,
+        "retomada_disponivel": (
+            job.status == "paused"
+            and not any(
+                item.status == "requires_review"
+                for item in job.items
+            )
+        ),
+        "download_disponivel": (
+            job.archive_path is not None
+            and job.archive_path.is_file()
+        ),
         "erro": job.error,
         "curriculos": [
             {
@@ -222,6 +232,88 @@ async def start_job(
 async def job_status(request: Request, job_id: str):
 
     return job_summary(get_job(request, job_id))
+
+
+
+@router.post("/api/jobs/{job_id}/manual/{lattes_id}")
+async def upload_manual_pdf(
+    request: Request,
+    job_id: str,
+    lattes_id: str,
+    file: UploadFile,
+    confirmado: bool = Form(False),
+):
+
+    try:
+        get_job(request, job_id)
+
+        if not confirmado:
+            raise HTTPException(
+                400,
+                "Confirme que o PDF corresponde ao professor indicado.",
+            )
+
+        if Path(file.filename or "").suffix.lower() != ".pdf":
+            raise HTTPException(
+                400,
+                "Apenas arquivos PDF sao aceitos.",
+            )
+
+        pdf = await file.read(20 * 1024 * 1024 + 1)
+
+        if len(pdf) > 20 * 1024 * 1024:
+            raise HTTPException(
+                413,
+                "PDF excede o limite de 20 MB.",
+            )
+
+        try:
+            job = get_manager(request).attach_manual_pdf(
+                job_id,
+                lattes_id,
+                pdf,
+            )
+
+        except JobConflictError as error:
+            raise HTTPException(409, str(error)) from error
+
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+
+        except OSError as error:
+            raise HTTPException(
+                500,
+                "Nao foi possivel salvar o PDF.",
+            ) from error
+
+        return job_summary(job)
+
+    finally:
+        await file.close()
+
+
+@router.post("/api/jobs/{job_id}/resume")
+async def resume_job(
+    request: Request,
+    job_id: str,
+    confirmation: StartRequest,
+):
+
+    get_job(request, job_id)
+
+    if not confirmation.confirmado:
+        raise HTTPException(
+            400,
+            "Confirme a retomada da exportacao.",
+        )
+
+    try:
+        job = get_manager(request).resume(job_id)
+
+    except JobConflictError as error:
+        raise HTTPException(409, str(error)) from error
+
+    return job_summary(job)
 
 
 @router.get("/api/jobs/{job_id}/download")

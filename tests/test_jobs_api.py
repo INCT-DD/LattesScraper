@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import importlib.util
 import tempfile
 import unittest
@@ -50,7 +50,7 @@ class JobApiTests(unittest.IsolatedAsyncioTestCase):
         async def runner(job, on_progress):
 
             return await export_batch(
-                job.imported.entries,
+                job.pending_entries,
                 job.directory / "pdfs",
                 self.exporter,
                 delay_seconds=0,
@@ -240,6 +240,89 @@ class JobApiTests(unittest.IsolatedAsyncioTestCase):
 
             gate.set()
             await self.manager.get(first["id"]).task
+
+
+    async def test_manual_review_and_resume_api(self):
+
+        self.exporter.side_effect = [
+            PDF,
+            CurriculumExportError("Verification required"),
+        ]
+
+        job = await self.create_job()
+        job_id = job["id"]
+
+        await self.start_job(job_id)
+        await self.manager.get(job_id).task
+
+        manual_url = (
+            f"/api/jobs/{job_id}/manual/0000000000000002"
+        )
+
+        resume_url = f"/api/jobs/{job_id}/resume"
+
+        response = await self.client.post(
+            resume_url,
+            json={"confirmado": True},
+        )
+
+        self.assertEqual(response.status_code, 409)
+
+        manual_pdf = b"%PDF-1.4\\nmanual content\\n%%EOF\\n"
+
+        response = await self.client.post(
+            manual_url,
+            data={"confirmado": "false"},
+            files={"file": ("manual.pdf", manual_pdf)},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        response = await self.client.post(
+            manual_url,
+            data={"confirmado": "true"},
+            files={"file": ("manual.txt", manual_pdf)},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        response = await self.client.post(
+            manual_url,
+            data={"confirmado": "true"},
+            files={"file": ("manual.pdf", manual_pdf)},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["retomada_disponivel"])
+
+        response = await self.client.post(
+            resume_url,
+            json={"confirmado": False},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        response = await self.client.post(
+            resume_url,
+            json={"confirmado": True},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        await self.manager.get(job_id).task
+
+        self.assertEqual(
+            self.manager.get(job_id).status,
+            "completed",
+        )
+
+        self.assertEqual(self.exporter.await_count, 2)
+
+        download = await self.client.get(
+            f"/api/jobs/{job_id}/download"
+        )
+
+        self.assertEqual(download.status_code, 200)
 
 
 if __name__ == "__main__":

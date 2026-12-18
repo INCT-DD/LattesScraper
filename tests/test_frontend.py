@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import importlib.util
 import socket
 import tempfile
@@ -18,13 +18,14 @@ import uvicorn
 from playwright.async_api import async_playwright, expect
 
 from lattes_pdf.batch import export_batch
+from lattes_pdf.exporter import CurriculumExportError
 from lattes_pdf.jobs import JobManager
 from lattes_pdf.web import create_app
 
 
 class FrontendTests(unittest.IsolatedAsyncioTestCase):
 
-    async def test_complete_frontend_flow(self):
+    async def run_frontend_flow(self, manual=False):
 
         with tempfile.TemporaryDirectory() as directory:
 
@@ -48,10 +49,16 @@ class FrontendTests(unittest.IsolatedAsyncioTestCase):
                 return_value=b"%PDF-1.4 sample content"
             )
 
+            if manual:
+                exporter.side_effect = [
+                    b"%PDF-1.4 sample content",
+                    CurriculumExportError("Verification required"),
+                ]
+
             async def runner(job, on_progress):
 
                 return await export_batch(
-                    job.imported.entries,
+                    job.pending_entries,
                     job.directory / "pdfs",
                     exporter,
                     delay_seconds=0,
@@ -173,6 +180,52 @@ class FrontendTests(unittest.IsolatedAsyncioTestCase):
                                 "#startButton"
                             ).click()
 
+                            if manual:
+
+                                await expect(
+                                    page.locator("#reviewPanel")
+                                ).to_be_visible(timeout=15000)
+
+                                await expect(
+                                    page.locator("#reviewName")
+                                ).to_have_text("Professor B")
+
+                                await page.locator(
+                                    "#manualPdf"
+                                ).set_input_files({
+                                    "name": "manual.pdf",
+                                    "mimeType": "application/pdf",
+                                    "buffer": b"%PDF-1.4\nmanual content\n%%EOF\n",
+                                })
+
+                                await expect(
+                                    page.locator("#manualButton")
+                                ).to_be_disabled()
+
+                                await page.locator(
+                                    "#manualConfirmation"
+                                ).check()
+
+                                await page.locator(
+                                    "#manualButton"
+                                ).click()
+
+                                await expect(
+                                    page.locator("#resumeButton")
+                                ).to_be_visible()
+
+                                await expect(
+                                    page.locator("#reviewPanel")
+                                ).to_be_hidden()
+
+                                await page.locator(
+                                    "#confirmation"
+                                ).check()
+
+                                await page.locator(
+                                    "#resumeButton"
+                                ).click()
+
                             await expect(
                                 page.locator("#jobStatus")
                             ).to_have_text(
@@ -216,6 +269,13 @@ class FrontendTests(unittest.IsolatedAsyncioTestCase):
                         server_task,
                         timeout=10,
                     )
+
+
+    async def test_complete_frontend_flow(self):
+        await self.run_frontend_flow()
+
+    async def test_manual_review_frontend_flow(self):
+        await self.run_frontend_flow(manual=True)
 
 
 if __name__ == "__main__":

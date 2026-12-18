@@ -325,3 +325,28 @@ input[type="file"]::file-selector-button:hover {
     background: #eaf3f5;
     border-color: var(--primary);
 }
+
+#reviewPanel {
+    border-left: 4px solid #d39a36;
+}
+
+.manual-form {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+}
+
+.manual-form > label:first-child {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.manual-form > input[type="file"] {
+    display: block;
+    width: 100%;
+}
+
+#manualFeedback {
+    color: #b42318;
+}
