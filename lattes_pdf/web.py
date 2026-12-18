@@ -1,33 +1,31 @@
 ﻿import asyncio
 
+from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from lattes_pdf.importer import import_spreadsheet
+from lattes_pdf.jobs import ExportJob, JobConflictError, JobManager
 
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EXPANDED_BYTES = 100 * 1024 * 1024
 
+router = APIRouter()
 
-app = FastAPI(
-    title="LattesScraper PDF",
-    version="0.1.0",
-)
 
-app.add_middleware(
-    TrustedHostMiddleware,
-    allowed_hosts=["localhost", "127.0.0.1"],
-)
+class StartRequest(BaseModel):
+    confirmado: bool = False
 
 
 def validate_workbook(content: bytes) -> None:
-    """Validate XLSX structure and archive size."""
 
     try:
         with ZipFile(BytesIO(content)) as workbook:
@@ -42,48 +40,28 @@ def validate_workbook(content: bytes) -> None:
             ) > MAX_EXPANDED_BYTES:
                 raise ValueError("Workbook is too large.")
 
-            names = set(workbook.namelist())
-
-            if "xl/workbook.xml" not in names:
+            if "xl/workbook.xml" not in workbook.namelist():
                 raise ValueError("Invalid XLSX workbook.")
 
     except BadZipFile as error:
         raise ValueError("Invalid XLSX archive.") from error
 
 
-@app.get("/api/health")
-async def health():
-    return {
-        "status": "ok",
-        "service": "lattes-pdf",
-    }
-
-
-@app.post("/api/import/preview")
-async def preview_spreadsheet(file: UploadFile):
+async def read_upload(file: UploadFile):
 
     try:
         filename = file.filename or ""
 
         if Path(filename).suffix.lower() != ".xlsx":
-            raise HTTPException(
-                status_code=400,
-                detail="Apenas arquivos XLSX sao aceitos.",
-            )
+            raise HTTPException(400, "Apenas arquivos XLSX sao aceitos.")
 
         content = await file.read(MAX_UPLOAD_BYTES + 1)
 
         if not content:
-            raise HTTPException(
-                status_code=400,
-                detail="Arquivo vazio.",
-            )
+            raise HTTPException(400, "Arquivo vazio.")
 
         if len(content) > MAX_UPLOAD_BYTES:
-            raise HTTPException(
-                status_code=413,
-                detail="Arquivo excede o limite de 10 MB.",
-            )
+            raise HTTPException(413, "Arquivo excede o limite de 10 MB.")
 
         try:
             validate_workbook(content)
@@ -95,29 +73,242 @@ async def preview_spreadsheet(file: UploadFile):
                 path = Path(directory) / "spreadsheet.xlsx"
                 path.write_bytes(content)
 
-                result = await asyncio.to_thread(
+                return await asyncio.to_thread(
                     import_spreadsheet,
                     path,
                 )
 
         except Exception as error:
             raise HTTPException(
-                status_code=400,
-                detail="Planilha invalida ou estrutura incorreta.",
+                400,
+                "Planilha invalida ou estrutura incorreta.",
             ) from error
-
-        return {
-            "total": result.total_records,
-            "validos": len(result.entries),
-            "invalidos": len(result.issues),
-            "problemas": [
-                {
-                    "linha": issue.row_number,
-                    "motivo": issue.reason,
-                }
-                for issue in result.issues
-            ],
-        }
 
     finally:
         await file.close()
+
+
+def import_summary(result):
+
+    return {
+        "total": result.total_records,
+        "validos": len(result.entries),
+        "invalidos": len(result.issues),
+        "problemas": [
+            {
+                "linha": issue.row_number,
+                "motivo": issue.reason,
+            }
+            for issue in result.issues
+        ],
+    }
+
+
+def job_summary(job: ExportJob):
+
+    statuses = {
+        item.entry.lattes_id: item.status
+        for item in job.items
+    }
+
+    processed = sum(
+        item.status != "pending"
+        for item in job.items
+    )
+
+    return {
+        "id": job.id,
+        "status": job.status,
+        **import_summary(job.imported),
+        "exportados": job.exported,
+        "processados": processed,
+        "pendentes": job.total - processed,
+        "falhas": sum(
+            item.status == "failed"
+            for item in job.items
+        ),
+        "verificacao": sum(
+            item.status == "requires_review"
+            for item in job.items
+        ),
+        "download_disponivel": job.archive_path is not None,
+        "erro": job.error,
+        "curriculos": [
+            {
+                "nome": entry.name,
+                "lattes_id": entry.lattes_id,
+                "url": entry.url,
+                "status": statuses.get(
+                    entry.lattes_id,
+                    "pending",
+                ),
+            }
+            for entry in job.imported.entries
+        ],
+    }
+
+
+def get_manager(request: Request) -> JobManager:
+
+    manager = request.app.state.job_manager
+
+    if manager is None:
+        raise HTTPException(503, "Servidor indisponivel.")
+
+    return manager
+
+
+def get_job(request: Request, job_id: str) -> ExportJob:
+
+    try:
+        return get_manager(request).get(job_id)
+
+    except KeyError as error:
+        raise HTTPException(404, "Tarefa nao encontrada.") from error
+
+
+@router.get("/api/health")
+async def health():
+
+    return {
+        "status": "ok",
+        "service": "lattes-pdf",
+    }
+
+
+@router.post("/api/import/preview")
+async def preview_spreadsheet(file: UploadFile):
+
+    return import_summary(await read_upload(file))
+
+
+@router.post("/api/jobs", status_code=201)
+async def create_job(request: Request, file: UploadFile):
+
+    imported = await read_upload(file)
+
+    try:
+        job = get_manager(request).create(imported)
+
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
+    return job_summary(job)
+
+
+@router.post("/api/jobs/{job_id}/start")
+async def start_job(
+    request: Request,
+    job_id: str,
+    confirmation: StartRequest,
+):
+
+    get_job(request, job_id)
+
+    if not confirmation.confirmado:
+        raise HTTPException(400, "Confirme o inicio da exportacao.")
+
+    try:
+        job = get_manager(request).start(job_id)
+
+    except JobConflictError as error:
+        raise HTTPException(409, str(error)) from error
+
+    return job_summary(job)
+
+
+@router.get("/api/jobs/{job_id}")
+async def job_status(request: Request, job_id: str):
+
+    return job_summary(get_job(request, job_id))
+
+
+@router.get("/api/jobs/{job_id}/download")
+async def download_job(request: Request, job_id: str):
+
+    job = get_job(request, job_id)
+
+    if (
+        job.archive_path is None
+        or not job.archive_path.is_file()
+    ):
+        raise HTTPException(409, "Arquivo ainda indisponivel.")
+
+    return FileResponse(
+        job.archive_path,
+        media_type="application/zip",
+        filename="curriculos.zip",
+    )
+
+
+def create_app(manager: JobManager | None = None) -> FastAPI:
+
+    @asynccontextmanager
+    async def lifespan(application):
+
+        with TemporaryDirectory(
+            prefix="lattes-jobs-",
+            ignore_cleanup_errors=True,
+        ) as directory:
+
+            active_manager = manager or JobManager(directory)
+            application.state.job_manager = active_manager
+
+            try:
+                yield
+
+            finally:
+                tasks = [
+                    job.task
+                    for job in active_manager.jobs.values()
+                    if job.task is not None
+                    and not job.task.done()
+                ]
+
+                for task in tasks:
+                    task.cancel()
+
+                if tasks:
+                    await asyncio.gather(
+                        *tasks,
+                        return_exceptions=True,
+                    )
+
+    application = FastAPI(
+        title="LattesScraper PDF",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    application.state.job_manager = manager
+
+    application.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["localhost", "127.0.0.1"],
+    )
+
+    @application.middleware("http")
+    async def protect_local_requests(request, call_next):
+
+        origin = request.headers.get("origin")
+        expected = f"{request.url.scheme}://{request.url.netloc}"
+
+        if request.method == "POST" and origin and origin != expected:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Origem nao autorizada."},
+            )
+
+        response = await call_next(request)
+
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+
+        return response
+
+    application.include_router(router)
+
+    return application
+
+
+app = create_app()
