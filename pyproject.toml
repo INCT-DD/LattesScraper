@@ -14,3 +14,10 @@ dependencies = [
     "stamina>=25.1.0",
     "tqdm>=4.67.1",
 ]
+
+[project.optional-dependencies]
+web = [
+    "fastapi>=0.168.3",
+    "python-multipart>=0.0.37",
+    "uvicorn>=0.58.0",
+]
