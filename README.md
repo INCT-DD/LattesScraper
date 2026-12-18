@@ -207,3 +207,16 @@ Para reprocessar URLs que falharam:
 1. Verifique o arquivo `failed_extractions.txt`
 2. Copie as URLs com falha para `resumes.txt`
 3. Execute novamente os notebooks
+
+
+## Optional PDF Export Web Application
+
+LattesScraper includes an optional web interface for importing Excel
+spreadsheets, validating curriculum URLs, managing PDF export jobs,
+and downloading ZIP archives with processing reports.
+
+Automated exports are disabled by default and require prior
+express authorization from CNPq.
+
+For installation, usage, testing, and limitations, see the
+[PDF Export Documentation](docs/pdf-export.md).
