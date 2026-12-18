@@ -350,3 +350,38 @@ input[type="file"]::file-selector-button:hover {
 #manualFeedback {
     color: #b42318;
 }
+
+.json-file-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.json-file-grid .file-area {
+    min-width: 0;
+}
+
+.json-actions {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+#jsonFeedback {
+    margin-bottom: 0;
+}
+
+#jsonFeedback.error {
+    color: #b91c1c;
+}
+
+#jsonDownloadButton[hidden] {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    .json-file-grid {
+        grid-template-columns: 1fr;
+    }
+}

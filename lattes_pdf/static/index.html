@@ -6,6 +6,7 @@
     <title>LattesScraper | Exportação de currículos</title>
     <link rel="stylesheet" href="/static/app.css">
     <script src="/static/app.js" defer></script>
+    <script src="/static/json-app.js" defer></script>
 </head>
 <body>
     <header class="header">
@@ -18,7 +19,70 @@
     <main class="container">
         <section class="page-heading">
             <h1>Exportação de currículos Lattes</h1>
-            <p>Importe a planilha de docentes e organize os currículos em PDF.</p>
+            <p>Importe a planilha de docentes e organize os currículos em PDF ou JSON.</p>
+        </section>
+
+
+        <section class="card" id="jsonPanel">
+
+            <h2>Exporta&ccedil;&atilde;o JSON local</h2>
+
+            <p>
+                Importe a planilha e os curr&iacute;culos HTML
+                com todas as se&ccedil;&otilde;es expandidas.
+            </p>
+
+            <form id="jsonForm">
+
+                <div class="json-file-grid">
+
+                    <label for="jsonSpreadsheet" class="file-area">
+                        <strong>Planilha de docentes</strong>
+                        <span>Formato XLSX</span>
+
+                        <input id="jsonSpreadsheet"
+                               type="file"
+                               accept=".xlsx"
+                               required>
+                    </label>
+
+                    <label for="jsonHtmlFiles" class="file-area">
+                        <strong>Arquivos de curr&iacute;culo HTML</strong>
+
+                        <span id="jsonFileCount">
+                            Nenhum documento selecionado
+                        </span>
+
+                        <input id="jsonHtmlFiles"
+                               type="file"
+                               accept=".html,.htm"
+                               multiple required>
+                    </label>
+
+                </div>
+
+                <div class="actions json-actions">
+
+                    <button id="jsonExportButton"
+                            type="submit" disabled>
+                        Gerar ZIP JSON
+                    </button>
+
+                    <a id="jsonDownloadButton"
+                       class="button secondary"
+                       download="curriculos_json.zip"
+                       hidden>
+                        Baixar ZIP
+                    </a>
+
+                </div>
+
+                <p id="jsonFeedback"
+                   role="status"
+                   aria-live="polite"></p>
+
+            </form>
+
         </section>
 
         <section class="card upload-card">
